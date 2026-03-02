@@ -6,7 +6,11 @@ import argparse
 from config import system_prompt
 
 # Import from functions dir
+from functions.call_function import call_function
 from functions.get_files_info import schema_get_files_info
+from functions.get_file_content import schema_get_file_content
+from functions.write_file import schema_write_file
+from functions.run_python_file import schema_run_python_file
 
 def main():
     load_dotenv()
@@ -22,7 +26,7 @@ def main():
     
     client = genai.Client(api_key=api_key)
     messages = [types.Content(role="user", parts=[types.Part(text=args.user_prompt)])]
-    functions = types.Tool(function_declarations=[schema_get_files_info])
+    functions = types.Tool(function_declarations=[schema_get_files_info, schema_run_python_file, schema_write_file, schema_get_file_content])
     response = client.models.generate_content(
         model="gemini-2.5-flash",
         contents=messages,
@@ -36,7 +40,17 @@ def main():
         print(f"Response: {response.text}")
     else:
         for function_call in response.function_calls:
-            print(f"Calling function: {function_call.name}({function_call.args})")
+            
+            function_call_result = call_function(function_call)
+            if function_call_result.parts is None:
+                raise Exception("call_function should have a non-empty .parts list.")
+            if function_call_result.parts[0].function_response is None:
+                raise Exception("function_response should not be None")
+            if function_call_result.parts[0].function_response.response is None:
+                raise Exception("response should not be None")
+            
+            if args.verbose:
+                print(f"-> {function_call_result.parts[0].function_response.response}")
 
     if args.verbose:
         print(f"User prompt: {args.user_prompt}")
